@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hệ Thống Đặt Vé Xe</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: sans-serif; }
+        body { background: #f4f6f9; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        h2 { margin-bottom: 15px; color: #333; }
+        
+        /* Form tìm kiếm */
+        .search-box { display: flex; gap: 10px; margin-bottom: 20px; }
+        select, button { padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-size: 16px; }
+        button { background: #007bff; color: white; border: none; cursor: pointer; font-weight: bold; }
+        button:hover { background: #0056b3; }
+
+        /* Danh sách chuyến */
+        .trip-item { border: 1px solid #ddd; padding: 15px; margin-bottom: 10px; border-radius: 6px; display: flex; justify-content: space-between; align-items: center;}
+        
+        /* Sơ đồ ghế */
+        .seat-map { display: grid; grid-template-columns: repeat(3, 100px); gap: 10px; margin-top: 20px; justify-content: center; }
+        .seat { padding: 15px; background: #e0e0e0; text-align: center; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .seat.booked { background: #dc3545; color: white; cursor: not-allowed; }
+        .seat.selected { background: #28a745; color: white; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Tìm Chuyến Xe</h2>
+    <div class="search-box">
+        <select id="fromSelect">
+            <option value="Hà Nội">Hà Nội</option>
+            <option value="TP. Hồ Chí Minh">TP. Hồ Chí Minh</option>
+        </select>
+        <select id="toSelect">
+            <option value="Đà Nẵng">Đà Nẵng</option>
+        </select>
+        <button onclick="searchTrips()">Tìm kiếm</button>
+    </div>
+
+    <div id="tripResults"></div>
+    <div id="seatSelection" style="display:none;">
+        <h3>Chọn ghế của bạn:</h3>
+        <div class="seat-map" id="seatMap"></div>
+    </div>
+</div>
+
+<script>
+    let currentTripId = null;
+
+    // 1. Hàm tìm chuyến xe từ Backend
+    async function searchTrips() {
+        const from = document.getElementById('fromSelect').value;
+        const to = document.getElementById('toSelect').value;
+        
+        const response = await fetch(`/api/search?from=${from}&to=${to}`);
+        const trips = await response.json();
+        
+        const resDiv = document.getElementById('tripResults');
+        resDiv.innerHTML = '';
+        document.getElementById('seatSelection').style.display = 'none';
+
+        if(trips.length === 0) {
+            resDiv.innerHTML = '<p>Không tìm thấy chuyến xe nào phù hợp.</p>';
+            return;
+        }
+
+        trips.forEach(trip => {
+            resDiv.innerHTML += `
+                <div class="trip-item">
+                    <div>
+                        <strong>${trip.from} ➔ ${trip.to}</strong> <br>
+                        Giờ chạy: ${trip.time} | Giá: ${trip.price.toLocaleString()} đ
+                    </div>
+                    <button onclick="showSeats(${trip.id}, '${encodeURIComponent(JSON.stringify(trip))}')">Chọn Ghế</button>
+                </div>
+            `;
+        });
+    }
+
+    // 2. Hiển thị sơ đồ ghế
+    function showSeats(tripId, tripDataStr) {
+        currentTripId = tripId;
+        const trip = JSON.parse(decodeURIComponent(tripDataStr));
+        const seatMap = document.getElementById('seatMap');
+        seatMap.innerHTML = '';
+        document.getElementById('seatSelection').style.display = 'block';
+
+        trip.seats.forEach(seat => {
+            const isBooked = trip.bookedSeats.includes(seat);
+            const seatDiv = document.createElement('div');
+            seatDiv.className = `seat ${isBooked ? 'booked' : ''}`;
+            seatDiv.innerText = seat;
+            
+            if(!isBooked) {
+                seatDiv.onclick = () => bookSeat(seat);
+            }
+            seatMap.appendChild(seatDiv);
+        });
+    }
+
+    // 3. Gửi yêu cầu đặt ghế lên Backend
+    async function bookSeat(seat) {
+        if(!confirm(`Bạn có chắc chắn muốn đặt ghế ${seat}?`)) return;
+
+        const response = await fetch('/api/book', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ tripId: currentTripId, seat: seat })
+        });
+
+        const result = await response.json();
+        alert(result.message);
+        if(result.success) {
+            searchTrips(); // Tải lại danh sách để cập nhật trạng thái ghế
+        }
+    }
+</script>
+</body>
+</html>
